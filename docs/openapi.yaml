@@ -1,0 +1,1197 @@
+openapi: 3.0.3
+info:
+  title: SCANOSS Policy Engine API
+  version: 0.1.0
+  description: >
+    HTTP API for the SCANOSS policy engine. Policies are authored as a
+    declarative IR (see docs/writing-policies.md), compiled to Rego, and
+    evaluated against SBOM-like inputs to produce structured violations.
+
+
+    **Authentication** is intentionally a no-op in this build: the concrete
+    mechanism is the deployer's responsibility. The no-op middleware reads two
+    optional headers — `X-Actor` (identity recorded in the audit log) and
+    `X-Role` (`viewer` | `policy-author` | `admin`) — so role-based
+    authorization stays exercisable. Each operation below notes the minimum
+    role it requires.
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: System
+    description: Liveness, readiness, build info, and manual reload.
+  - name: Catalogs
+    description: The closed subject / operator / resolution catalogs.
+  - name: Policies
+    description: Author, version, and archive policies.
+  - name: Evaluation
+    description: Evaluate an input against the loaded policy set.
+  - name: Violations
+    description: Query and transition the state of persisted violations.
+  - name: Overrides
+    description: Per-project overrides of enterprise policies.
+  - name: Audit
+    description: Read-only access to the append-only audit log.
+
+security:
+  - RoleHeader: []
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [System]
+      summary: Liveness probe
+      description: Always returns 200 while the process is up. No authentication.
+      security: []
+      responses:
+        "200":
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+
+  /api/v1/ready:
+    get:
+      tags: [System]
+      summary: Readiness probe
+      description: >
+        Returns 200 only after the evaluator has completed its initial reload
+        and the database is reachable; 503 otherwise. No authentication.
+      security: []
+      responses:
+        "200":
+          description: Ready to serve traffic.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ready }
+        "503":
+          description: Not ready (initial reload pending or database unreachable).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/info:
+    get:
+      tags: [System]
+      summary: Build and evaluator info
+      description: "Minimum role: viewer."
+      responses:
+        "200":
+          description: Build metadata and evaluator stats.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { type: string }
+                  buildCommit: { type: string }
+                  evaluator: { $ref: "#/components/schemas/EvaluatorInfo" }
+
+  /api/v1/reload:
+    post:
+      tags: [System]
+      summary: Trigger a synchronous evaluator reload
+      description: "Minimum role: admin."
+      responses:
+        "200":
+          description: Reload completed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  evaluator: { $ref: "#/components/schemas/EvaluatorInfo" }
+        "500":
+          description: Reload failed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/catalogs:
+    get:
+      tags: [Catalogs]
+      summary: Full catalog (subjects, operators, resolutions)
+      description: "Minimum role: viewer."
+      responses:
+        "200":
+          description: The complete closed catalogs.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subjects:
+                    type: array
+                    items: { $ref: "#/components/schemas/SubjectEntry" }
+                  operators:
+                    type: array
+                    items: { $ref: "#/components/schemas/OperatorEntry" }
+                  resolutions:
+                    type: array
+                    items: { $ref: "#/components/schemas/ResolutionEntry" }
+
+  /api/v1/catalogs/subjects:
+    get:
+      tags: [Catalogs]
+      summary: Subject catalog
+      description: "Minimum role: viewer."
+      responses:
+        "200":
+          description: Subject paths and their types.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subjects:
+                    type: array
+                    items: { $ref: "#/components/schemas/SubjectEntry" }
+
+  /api/v1/catalogs/operators:
+    get:
+      tags: [Catalogs]
+      summary: Operator catalog
+      description: "Minimum role: viewer."
+      responses:
+        "200":
+          description: Operators and their typed signatures.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  operators:
+                    type: array
+                    items: { $ref: "#/components/schemas/OperatorEntry" }
+
+  /api/v1/catalogs/resolutions:
+    get:
+      tags: [Catalogs]
+      summary: Resolution catalog
+      description: "Minimum role: viewer."
+      responses:
+        "200":
+          description: Registered resolution providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resolutions:
+                    type: array
+                    items: { $ref: "#/components/schemas/ResolutionEntry" }
+
+  /api/v1/policies:
+    get:
+      tags: [Policies]
+      summary: List active policies (paginated)
+      description: "Minimum role: viewer."
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of active policies.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  policies:
+                    type: array
+                    items: { $ref: "#/components/schemas/PolicyResponse" }
+                  pagination: { $ref: "#/components/schemas/Pagination" }
+                  totalCount: { type: integer }
+    post:
+      tags: [Policies]
+      summary: Create a new policy
+      description: >
+        Creates version 1 of a policy. The request body is the full IR JSON.
+        Minimum role: policy-author.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IRPolicy" }
+      responses:
+        "201":
+          description: Policy created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  policy: { $ref: "#/components/schemas/PolicyResponse" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "409":
+          description: A policy with this id already exists (use PUT to update).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          $ref: "#/components/responses/IdempotencyConflict"
+
+  /api/v1/policies/validate:
+    post:
+      tags: [Policies]
+      summary: Validate an IR without persisting it
+      description: >
+        Runs exactly the same validation as create. Nothing is stored.
+        Minimum role: policy-author.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IRPolicy" }
+      responses:
+        "200":
+          description: The IR is valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid: { type: boolean, example: true }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/policies/{id}:
+    parameters:
+      - $ref: "#/components/parameters/PolicyId"
+    get:
+      tags: [Policies]
+      summary: Get the active version of a policy
+      description: "Minimum role: viewer."
+      responses:
+        "200":
+          description: The active policy version.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  policy: { $ref: "#/components/schemas/PolicyResponse" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [Policies]
+      summary: Update a policy (creates a new version)
+      description: >
+        Archives the previous active version and creates a new one. Idempotent:
+        an identical IR returns the existing version. When the policy has
+        active overrides, the response includes `affectedOverrides`.
+        Minimum role: policy-author.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IRPolicy" }
+      responses:
+        "200":
+          description: Policy updated (or unchanged, if idempotent).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  policy: { $ref: "#/components/schemas/PolicyResponse" }
+                  affectedOverrides:
+                    type: array
+                    items: { $ref: "#/components/schemas/AffectedOverride" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "422":
+          $ref: "#/components/responses/IdempotencyConflict"
+
+  /api/v1/policies/{id}/versions:
+    parameters:
+      - $ref: "#/components/parameters/PolicyId"
+    get:
+      tags: [Policies]
+      summary: List a policy's version history
+      description: "Newest first. Minimum role: viewer."
+      responses:
+        "200":
+          description: Version history.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  versions:
+                    type: array
+                    items: { $ref: "#/components/schemas/PolicyVersion" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/policies/{id}/versions/{version}:
+    parameters:
+      - $ref: "#/components/parameters/PolicyId"
+      - name: version
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [Policies]
+      summary: Get a specific policy version
+      description: "Minimum role: viewer."
+      responses:
+        "200":
+          description: The requested policy version.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  policy: { $ref: "#/components/schemas/PolicyResponse" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/policies/{id}/archive:
+    parameters:
+      - $ref: "#/components/parameters/PolicyId"
+    post:
+      tags: [Policies]
+      summary: Archive the active version of a policy
+      description: >
+        After archiving there is no active version until the next create or
+        update. Minimum role: policy-author.
+      responses:
+        "204":
+          description: Archived.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/evaluate:
+    post:
+      tags: [Evaluation]
+      summary: Evaluate an input against the loaded policies
+      description: "Minimum role: viewer."
+      parameters:
+        - name: persist
+          in: query
+          schema: { type: boolean, default: false }
+          description: When true, the effective violations are written to storage.
+        - name: includeDisabled
+          in: query
+          schema: { type: boolean, default: false }
+          description: >
+            When true, the response includes `disabledByOverride` — violations
+            dropped by a `disable` override. Disabled violations are never
+            persisted, even with `persist=true`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EvaluateRequest" }
+      responses:
+        "200":
+          description: Evaluation result.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result: { $ref: "#/components/schemas/EvaluationResult" }
+        "400":
+          description: Malformed request body or an evaluation runtime error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/violations:
+    get:
+      tags: [Violations]
+      summary: List violations (filtered, paginated)
+      description: "Minimum role: viewer."
+      parameters:
+        - name: policyId
+          in: query
+          schema: { type: string }
+        - name: projectId
+          in: query
+          schema: { type: string }
+        - name: state
+          in: query
+          schema: { type: string, enum: [open, suppressed, resolved] }
+        - name: severity
+          in: query
+          schema: { type: string, enum: [FAIL, WARN, INFO] }
+        - name: since
+          in: query
+          schema: { type: string, format: date-time }
+        - name: until
+          in: query
+          schema: { type: string, format: date-time }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of violations.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  violations:
+                    type: array
+                    items: { $ref: "#/components/schemas/PersistedViolation" }
+                  pagination: { $ref: "#/components/schemas/Pagination" }
+                  totalCount: { type: integer }
+
+  /api/v1/violations/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Violations]
+      summary: Get a single violation
+      description: "Minimum role: viewer."
+      responses:
+        "200":
+          description: The violation.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  violation: { $ref: "#/components/schemas/PersistedViolation" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/violations/{id}/suppress:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Violations]
+      summary: Transition a violation to the suppressed state
+      description: "Minimum role: policy-author."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "204":
+          description: State transitioned.
+        "400":
+          description: Invalid state transition.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/violations/{id}/resolve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Violations]
+      summary: Transition a violation to the resolved state
+      description: "Minimum role: policy-author."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "204":
+          description: State transitioned.
+        "400":
+          description: Invalid state transition.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/overrides:
+    get:
+      tags: [Overrides]
+      summary: List active overrides (filtered, paginated)
+      description: "Minimum role: viewer."
+      parameters:
+        - name: policyId
+          in: query
+          schema: { type: string }
+        - name: projectId
+          in: query
+          schema: { type: string }
+        - name: state
+          in: query
+          schema: { type: string, enum: [active, expired, revoked] }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of overrides.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  overrides:
+                    type: array
+                    items: { $ref: "#/components/schemas/OverrideResponse" }
+                  pagination: { $ref: "#/components/schemas/Pagination" }
+                  totalCount: { type: integer }
+    post:
+      tags: [Overrides]
+      summary: Create a project override of an enterprise policy
+      description: >
+        The target policy must exist and be enterprise-scoped. Only one active
+        override is allowed per (policyId, projectId). Minimum role:
+        policy-author.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateOverrideRequest" }
+      responses:
+        "201":
+          description: Override created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  override: { $ref: "#/components/schemas/OverrideResponse" }
+        "400":
+          description: >
+            Invalid action/severity combination, empty justification, or the
+            target policy is project-scoped.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: The target policy does not exist.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: An active override already exists for (policyId, projectId).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          $ref: "#/components/responses/IdempotencyConflict"
+
+  /api/v1/overrides/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Overrides]
+      summary: Get a single override
+      description: "Minimum role: viewer."
+      responses:
+        "200":
+          description: The override.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  override: { $ref: "#/components/schemas/OverrideResponse" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/overrides/{id}/revoke:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Overrides]
+      summary: Revoke an active override
+      description: "Minimum role: policy-author."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonRequest" }
+      responses:
+        "204":
+          description: Override revoked.
+        "400":
+          description: The override is not in the active state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/audit:
+    get:
+      tags: [Audit]
+      summary: List audit events (filtered, paginated)
+      description: >
+        The audit log is read-only via the API; POST/PUT/DELETE return 405.
+        Minimum role: viewer.
+      parameters:
+        - name: eventType
+          in: query
+          schema: { type: string }
+        - name: entityType
+          in: query
+          schema: { type: string, enum: [policy, override, violation, evaluator, evaluation] }
+        - name: entityId
+          in: query
+          schema: { type: string }
+        - name: actor
+          in: query
+          schema: { type: string }
+        - name: since
+          in: query
+          schema: { type: string, format: date-time }
+        - name: until
+          in: query
+          schema: { type: string, format: date-time }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of audit events.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditEvent" }
+                  pagination: { $ref: "#/components/schemas/Pagination" }
+
+  /api/v1/audit/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Audit]
+      summary: Get a single audit event
+      description: "Minimum role: viewer."
+      responses:
+        "200":
+          description: The audit event.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event: { $ref: "#/components/schemas/AuditEvent" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    RoleHeader:
+      type: apiKey
+      in: header
+      name: X-Role
+      description: >
+        Development/test authorization. `X-Role` is one of `viewer`,
+        `policy-author`, `admin` (default `admin`); `X-Actor` carries the
+        identity recorded in the audit log. A real deployment replaces this
+        no-op middleware with JWT, mTLS, etc.
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Page size. Default 50, maximum 500.
+      schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque pagination cursor returned as `pagination.nextCursor`.
+      schema: { type: string }
+    PolicyId:
+      name: id
+      in: path
+      required: true
+      description: Policy identifier (e.g. POL-LIC-001).
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: >
+        Optional. A retry with the same key replays the original response; a
+        retry with the same key but a different body returns 422.
+      schema: { type: string }
+
+  responses:
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ValidationError:
+      description: Malformed request or validation failure.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    IdempotencyConflict:
+      description: Idempotency-Key reused with a different request body.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable, machine-readable error code.
+              example: policy.validation_failed
+            message:
+              type: string
+              description: Human-readable description.
+            details:
+              type: array
+              description: Per-field issues, primarily for validation errors.
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  issue: { type: string }
+
+    Pagination:
+      type: object
+      properties:
+        limit: { type: integer }
+        nextCursor:
+          type: string
+          description: Absent when the result set is exhausted.
+
+    EvaluatorInfo:
+      type: object
+      properties:
+        loadedPolicies: { type: integer }
+        lastReload: { type: string, format: date-time }
+        lastReloadDurationMs: { type: integer, format: int64 }
+
+    SubjectEntry:
+      type: object
+      properties:
+        path: { type: string, example: component.licenses }
+        type:
+          type: string
+          enum: [string, "[]string", number, duration]
+
+    OperatorEntry:
+      type: object
+      properties:
+        name: { type: string, example: ANY_INCOMPATIBLE_WITH }
+        subjectTypes:
+          type: array
+          items: { type: string }
+        valueTypes:
+          type: array
+          items: { type: string }
+        resolution:
+          type: string
+          enum: [forbidden, required, optional]
+
+    ResolutionEntry:
+      type: object
+      properties:
+        name: { type: string, example: osadl-matrix }
+        description: { type: string }
+
+    IRPolicy:
+      type: object
+      description: >
+        The policy Intermediate Representation. See docs/writing-policies.md
+        for the full authoring guide.
+      required: [apiVersion, kind, metadata, expression, evidence]
+      properties:
+        apiVersion:
+          type: string
+          enum: ["policy.scanoss.io/v0"]
+        kind:
+          type: string
+          enum: ["Policy"]
+        metadata: { $ref: "#/components/schemas/PolicyMetadata" }
+        match:
+          allOf: [{ $ref: "#/components/schemas/Expression" }]
+          nullable: true
+          description: >
+            Applicability gate. When null the policy applies to every
+            component. OR composites are not allowed inside match — see
+            docs/match-expressions.md.
+        expression: { $ref: "#/components/schemas/Expression" }
+        evidence: { $ref: "#/components/schemas/Evidence" }
+
+    PolicyMetadata:
+      type: object
+      required: [id, name, severity, scope, version]
+      properties:
+        id: { type: string, example: POL-LIC-001 }
+        name: { type: string }
+        description: { type: string }
+        severity:
+          type: string
+          enum: [FAIL, WARN, INFO]
+        scope: { $ref: "#/components/schemas/PolicyScope" }
+        tags:
+          type: array
+          items: { type: string }
+        author: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+
+    PolicyScope:
+      type: object
+      required: [level]
+      properties:
+        level:
+          type: string
+          enum: [enterprise, project]
+        projectId:
+          type: string
+          nullable: true
+          description: Required when level=project, must be null when level=enterprise.
+
+    Expression:
+      type: object
+      description: >
+        A recursive node: either a leaf (subject/operator/value) or a composite
+        (logic/conditions). The `type` field discriminates.
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [leaf, composite]
+        subject:
+          type: string
+          description: Leaf only — a Subject Catalog path.
+        operator:
+          type: string
+          description: Leaf only — an Operator Catalog name.
+        value:
+          allOf: [{ $ref: "#/components/schemas/Value" }]
+          description: Leaf only.
+        resolution:
+          type: string
+          description: Leaf only — a registered resolution name.
+        logic:
+          type: string
+          enum: [AND, OR]
+          description: Composite only.
+        conditions:
+          type: array
+          description: Composite only — at least 2 elements.
+          items: { $ref: "#/components/schemas/Expression" }
+
+    Value:
+      type: object
+      description: Exactly one of `literal` or `ref` is set.
+      properties:
+        literal:
+          description: An inline literal whose JSON type matches the operator.
+        ref:
+          type: string
+          description: A Subject Catalog path the value is read from.
+
+    Evidence:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          minItems: 1
+          items: { type: string }
+          description: Subject Catalog paths captured into each violation.
+
+    PolicyResponse:
+      type: object
+      properties:
+        id: { type: string }
+        version: { type: integer }
+        status:
+          type: string
+          enum: [draft, active, archived]
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string }
+        ir: { $ref: "#/components/schemas/IRPolicy" }
+
+    PolicyVersion:
+      type: object
+      properties:
+        policyId: { type: string }
+        version: { type: integer }
+        status:
+          type: string
+          enum: [draft, active, archived]
+        irHash: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string }
+        changeNote: { type: string }
+
+    AffectedOverride:
+      type: object
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        createdAgainstVersion: { type: integer }
+        createdAt: { type: string, format: date-time }
+        justification: { type: string }
+
+    EvaluateRequest:
+      type: object
+      required: [input]
+      properties:
+        input: { $ref: "#/components/schemas/EvaluationInput" }
+        options:
+          type: object
+          properties:
+            includeSkipped: { type: boolean }
+            computeInputHash: { type: boolean }
+            includeDisabled: { type: boolean }
+
+    EvaluationInput:
+      type: object
+      required: [project, components]
+      properties:
+        project: { $ref: "#/components/schemas/Project" }
+        components:
+          type: array
+          items: { $ref: "#/components/schemas/Component" }
+
+    Project:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        licenses:
+          type: array
+          items: { type: string }
+        licenseExpression: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+
+    Component:
+      type: object
+      properties:
+        name: { type: string }
+        version: { type: string }
+        purl: { type: string }
+        licenses:
+          type: array
+          items: { type: string }
+        licenseExpression: { type: string }
+        age:
+          type: string
+          description: ISO 8601 duration, e.g. "P5Y".
+        age_seconds:
+          type: integer
+          format: int64
+          description: Preprocessed integer form; the engine derives it from `age` if absent.
+        hashes:
+          type: object
+          additionalProperties: { type: string }
+        cryptography:
+          type: object
+          properties:
+            algorithms:
+              type: array
+              items: { type: string }
+            strength: { type: integer }
+
+    EvaluationResult:
+      type: object
+      properties:
+        violations:
+          type: array
+          items: { $ref: "#/components/schemas/Violation" }
+        disabledByOverride:
+          type: array
+          description: Present only when includeDisabled=true.
+          items: { $ref: "#/components/schemas/Violation" }
+        skipped:
+          type: array
+          items: { $ref: "#/components/schemas/SkippedPolicy" }
+        stats: { $ref: "#/components/schemas/EvalStats" }
+
+    Violation:
+      type: object
+      description: A violation as emitted by /evaluate (not yet persisted).
+      properties:
+        id: { type: string, description: ULID, minted per emission. }
+        policyId: { type: string }
+        policyVersion: { type: integer }
+        severity:
+          type: string
+          enum: [FAIL, WARN, INFO]
+        component: { $ref: "#/components/schemas/ComponentRef" }
+        evidence:
+          type: object
+          additionalProperties: true
+        evaluatedAt: { type: string, format: date-time }
+        inputHash: { type: string }
+        originalSeverity:
+          type: string
+          enum: [FAIL, WARN, INFO]
+          description: Set when an override changed the severity.
+        overrideId: { type: string }
+        overrideAction:
+          type: string
+          enum: [change_severity, disable]
+
+    PersistedViolation:
+      type: object
+      description: A violation as stored and returned by /violations.
+      properties:
+        id: { type: string }
+        policyId: { type: string }
+        policyVersion: { type: integer }
+        severity:
+          type: string
+          enum: [FAIL, WARN, INFO]
+        component: { $ref: "#/components/schemas/ComponentRef" }
+        evidence:
+          type: object
+          additionalProperties: true
+        evaluatedAt: { type: string, format: date-time }
+        inputHash: { type: string }
+        state:
+          type: string
+          enum: [open, suppressed, resolved]
+        originalSeverity:
+          type: string
+          enum: [FAIL, WARN, INFO]
+        overrideId: { type: string }
+        overrideAction:
+          type: string
+          enum: [change_severity, disable]
+
+    ComponentRef:
+      type: object
+      properties:
+        name: { type: string }
+        version: { type: string }
+        purl: { type: string }
+
+    SkippedPolicy:
+      type: object
+      properties:
+        policyId: { type: string }
+        reason:
+          type: string
+          enum: [runtime_error, malformed_output]
+        detail: { type: string }
+
+    EvalStats:
+      type: object
+      properties:
+        durationMs: { type: integer, format: int64 }
+        policiesRun: { type: integer }
+        policiesSkipped: { type: integer }
+        componentsIn: { type: integer }
+        violationsOut: { type: integer }
+
+    CreateOverrideRequest:
+      type: object
+      required: [policyId, projectId, action, justification]
+      properties:
+        policyId: { type: string }
+        projectId: { type: string }
+        action:
+          type: string
+          enum: [change_severity, disable]
+        newSeverity:
+          type: string
+          enum: [FAIL, WARN, INFO]
+          description: Required when action=change_severity, must be absent when action=disable.
+        justification:
+          type: string
+          description: Required, non-empty.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Optional; must be in the future. Absent means permanent.
+
+    OverrideResponse:
+      type: object
+      properties:
+        id: { type: string }
+        policyId: { type: string }
+        projectId: { type: string }
+        action:
+          type: string
+          enum: [change_severity, disable]
+        newSeverity:
+          type: string
+          enum: [FAIL, WARN, INFO]
+        justification: { type: string }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdAgainstVersion: { type: integer }
+        state:
+          type: string
+          enum: [active, expired, revoked]
+        expiresAt: { type: string, format: date-time }
+
+    ReasonRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Justification text recorded in the audit log.
+
+    AuditEvent:
+      type: object
+      properties:
+        id: { type: string }
+        eventType:
+          type: string
+          description: One of the closed catalog in spec/12-audit-log.md.
+          example: policy.created
+        entityType:
+          type: string
+          enum: [policy, override, violation, evaluator, evaluation]
+        entityId: { type: string }
+        detail:
+          type: object
+          additionalProperties: true
+          description: Event-type-specific payload; schema per event type.
+        actor: { type: string }
+        occurredAt: { type: string, format: date-time }

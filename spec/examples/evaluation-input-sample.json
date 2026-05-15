@@ -1,0 +1,45 @@
+{
+  "project": {
+    "id": "proj-001",
+    "name": "my-internal-service",
+    "licenses": ["Apache-2.0"],
+    "licenseExpression": "Apache-2.0",
+    "tags": ["internal-tool", "backend"]
+  },
+  "components": [
+    {
+      "name": "log4j-core",
+      "version": "2.14.1",
+      "purl": "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1",
+      "licenses": ["Apache-2.0"],
+      "licenseExpression": "Apache-2.0",
+      "age": "P3Y",
+      "age_seconds": 94672800,
+      "hashes": {
+        "sha256": "fa2f8f8e0b9a8b8f7e3f7b8c9d1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a"
+      }
+    },
+    {
+      "name": "some-gpl-lib",
+      "version": "1.0.0",
+      "purl": "pkg:npm/some-gpl-lib@1.0.0",
+      "licenses": ["GPL-3.0-only"],
+      "licenseExpression": "GPL-3.0-only",
+      "age": "P6Y",
+      "age_seconds": 189345600,
+      "cryptography": {
+        "algorithms": ["MD5", "AES"],
+        "strength": 128
+      }
+    },
+    {
+      "name": "mit-utils",
+      "version": "2.3.0",
+      "purl": "pkg:npm/mit-utils@2.3.0",
+      "licenses": ["MIT"],
+      "licenseExpression": "MIT",
+      "age": "P1Y6M",
+      "age_seconds": 47335500
+    }
+  ]
+}

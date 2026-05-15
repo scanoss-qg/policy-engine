@@ -1,0 +1,35 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-COMP-LOG4J-VULN",
+    "name": "log4j-core in the Log4Shell-vulnerable range",
+    "description": "Flags log4j-core versions 2.0 through 2.14.x (CVE-2021-44228 family). Demonstrates an AND composite over name + version.",
+    "severity": "FAIL",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["component", "vulnerability", "log4j"],
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "composite",
+    "logic": "AND",
+    "conditions": [
+      {
+        "type": "leaf",
+        "subject": "component.name",
+        "operator": "EQUALS",
+        "value": { "literal": "log4j-core" }
+      },
+      {
+        "type": "leaf",
+        "subject": "component.version",
+        "operator": "MATCHES_REGEX",
+        "value": { "literal": "^2\\.([0-9]|1[0-4])\\..*$" }
+      }
+    ]
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version"]
+  }
+}

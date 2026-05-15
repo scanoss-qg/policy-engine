@@ -1,0 +1,29 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-LIC-NO-GPL",
+    "name": "Strong copyleft (GPL/AGPL) is forbidden",
+    "description": "Flags any component licensed under GPL or AGPL. Typical for projects that distribute proprietary binaries.",
+    "severity": "FAIL",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["license", "copyleft"],
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "leaf",
+    "subject": "component.licenses",
+    "operator": "CONTAINS_ANY",
+    "value": {
+      "literal": [
+        "GPL-2.0-only", "GPL-2.0-or-later",
+        "GPL-3.0-only", "GPL-3.0-or-later",
+        "AGPL-3.0-only", "AGPL-3.0-or-later"
+      ]
+    }
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version", "component.licenses"]
+  }
+}

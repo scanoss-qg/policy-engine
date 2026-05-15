@@ -1,0 +1,23 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-CRYP-WEAK-STRENGTH",
+    "name": "Cryptographic strength must be at least 128 bits",
+    "description": "Flags components whose advertised cryptographic strength is below 128 bits.",
+    "severity": "FAIL",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["crypto", "security"],
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "leaf",
+    "subject": "component.cryptography.strength",
+    "operator": "LESS_THAN",
+    "value": { "literal": 128 }
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version", "component.cryptography.strength"]
+  }
+}

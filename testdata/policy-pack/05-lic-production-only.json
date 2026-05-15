@@ -1,0 +1,29 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-LIC-PROD-ONLY",
+    "name": "License-incompat check restricted to production projects",
+    "description": "Same OSADL check as POL-LIC-INCOMPAT, but only applied to components of projects tagged 'production'. Demonstrates the match expression.",
+    "severity": "FAIL",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["license", "compliance", "applicability"],
+    "version": 1
+  },
+  "match": {
+    "type": "leaf",
+    "subject": "project.tags",
+    "operator": "CONTAINS_ANY",
+    "value": { "literal": ["production"] }
+  },
+  "expression": {
+    "type": "leaf",
+    "subject": "component.licenses",
+    "operator": "ANY_INCOMPATIBLE_WITH",
+    "value": { "ref": "project.licenses" },
+    "resolution": "osadl-matrix"
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version", "component.licenses", "project.licenses"]
+  }
+}

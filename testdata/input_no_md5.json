@@ -1,0 +1,18 @@
+{
+  "input": {
+    "project": {
+      "id": "proj-demo",
+      "name": "demo",
+      "licenses": ["MIT"]
+    },
+    "components": [
+      {
+        "name": "modern-crypto-lib",
+        "version": "2.0.0",
+        "purl": "pkg:npm/modern-crypto-lib@2.0.0",
+        "licenses": ["MIT"],
+        "cryptography": { "algorithms": ["SHA256", "AES"] }
+      }
+    ]
+  }
+}

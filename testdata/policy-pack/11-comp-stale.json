@@ -1,0 +1,23 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-COMP-STALE",
+    "name": "Components older than 5 years require review",
+    "description": "Surfaces components whose age exceeds 5 years — likely unmaintained.",
+    "severity": "WARN",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["component", "maintenance"],
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "leaf",
+    "subject": "component.age",
+    "operator": "GREATER_THAN",
+    "value": { "literal": "P5Y" }
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version", "component.age"]
+  }
+}

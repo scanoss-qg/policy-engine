@@ -1,0 +1,33 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-LIC-001",
+    "name": "Component license incompatible with project license",
+    "description": "Flags components whose declared licenses are incompatible with the project's declared licenses, per the OSADL compatibility matrix.",
+    "severity": "FAIL",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["license", "compliance", "osadl"],
+    "author": "compliance-team@example.com",
+    "createdAt": "2026-05-14T10:00:00Z",
+    "updatedAt": "2026-05-14T10:00:00Z",
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "leaf",
+    "subject": "component.licenses",
+    "operator": "ANY_INCOMPATIBLE_WITH",
+    "value": { "ref": "project.licenses" },
+    "resolution": "osadl-matrix"
+  },
+  "evidence": {
+    "fields": [
+      "component.name",
+      "component.version",
+      "component.purl",
+      "component.licenses",
+      "project.licenses"
+    ]
+  }
+}

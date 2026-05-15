@@ -1,0 +1,28 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-EXPCTL-RESTRICTED-PROJECT",
+    "name": "Insecure crypto is forbidden in export-controlled projects",
+    "description": "On projects tagged 'export-controlled', any NIST-deprecated algorithm fails. Demonstrates match (project tag) + a stricter expression than the enterprise-wide WARN.",
+    "severity": "FAIL",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["export-control", "crypto", "applicability"],
+    "version": 1
+  },
+  "match": {
+    "type": "leaf",
+    "subject": "project.tags",
+    "operator": "CONTAINS_ANY",
+    "value": { "literal": ["export-controlled"] }
+  },
+  "expression": {
+    "type": "leaf",
+    "subject": "component.cryptography.algorithms",
+    "operator": "CONTAINS_ANY",
+    "value": { "literal": ["MD4", "MD5", "SHA1", "SHA-1", "DES", "3DES", "RC4"] }
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version", "component.cryptography.algorithms"]
+  }
+}

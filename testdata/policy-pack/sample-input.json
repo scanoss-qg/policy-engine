@@ -1,0 +1,41 @@
+{
+  "input": {
+    "project": {
+      "id": "proj-demo",
+      "name": "demo-service",
+      "licenses": ["MIT"],
+      "tags": ["production", "export-controlled"]
+    },
+    "components": [
+      {
+        "name": "log4j-core",
+        "version": "2.14.1",
+        "purl": "pkg:maven/log4j-core@2.14.1",
+        "licenses": ["Apache-2.0"],
+        "age": "P7Y",
+        "cryptography": { "algorithms": ["MD5", "SHA256"], "strength": 64 }
+      },
+      {
+        "name": "gpl-utility",
+        "version": "1.0.0",
+        "purl": "pkg:npm/gpl-utility@1.0.0",
+        "licenses": ["GPL-3.0-only"]
+      },
+      {
+        "name": "openssl",
+        "version": "3.2.0",
+        "purl": "pkg:generic/openssl@3.2.0",
+        "licenses": ["Apache-2.0"],
+        "cryptography": { "algorithms": ["AES-256", "RSA-4096"], "strength": 256 }
+      },
+      {
+        "name": "modern-lib",
+        "version": "2.0.0",
+        "purl": "pkg:npm/modern-lib@2.0.0",
+        "licenses": ["MIT"],
+        "age": "P1Y",
+        "cryptography": { "algorithms": ["AES-128"], "strength": 128 }
+      }
+    ]
+  }
+}

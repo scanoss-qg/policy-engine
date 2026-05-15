@@ -1,0 +1,23 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-EXPCTL-STRONG-CRYPTO",
+    "name": "Strong cryptography flagged for export review",
+    "description": "Surfaces components whose advertised cryptographic strength exceeds 256 bits, for export-control review. Informational only.",
+    "severity": "INFO",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["export-control", "crypto"],
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "leaf",
+    "subject": "component.cryptography.strength",
+    "operator": "GREATER_THAN",
+    "value": { "literal": 256 }
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version", "component.cryptography.strength"]
+  }
+}

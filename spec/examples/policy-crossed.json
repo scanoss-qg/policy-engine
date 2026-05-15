@@ -1,0 +1,58 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-MIXED-001",
+    "name": "License + crypto + age combined check",
+    "description": "Component triggers if its license is incompatible with the project AND (it uses an insecure algorithm OR its age exceeds 5 years).",
+    "severity": "FAIL",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["license", "crypto", "age", "compliance"],
+    "author": "compliance-team@example.com",
+    "createdAt": "2026-05-14T10:00:00Z",
+    "updatedAt": "2026-05-14T10:00:00Z",
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "composite",
+    "logic": "AND",
+    "conditions": [
+      {
+        "type": "leaf",
+        "subject": "component.licenses",
+        "operator": "ANY_INCOMPATIBLE_WITH",
+        "value": { "ref": "project.licenses" },
+        "resolution": "osadl-matrix"
+      },
+      {
+        "type": "composite",
+        "logic": "OR",
+        "conditions": [
+          {
+            "type": "leaf",
+            "subject": "component.cryptography.algorithms",
+            "operator": "CONTAINS_ANY",
+            "value": { "literal": ["MD5", "SHA1", "DES", "RC4"] },
+            "resolution": "nist-insecure-algorithms"
+          },
+          {
+            "type": "leaf",
+            "subject": "component.age",
+            "operator": "GREATER_THAN",
+            "value": { "literal": "P5Y" }
+          }
+        ]
+      }
+    ]
+  },
+  "evidence": {
+    "fields": [
+      "component.name",
+      "component.purl",
+      "component.licenses",
+      "component.cryptography.algorithms",
+      "component.age"
+    ]
+  }
+}

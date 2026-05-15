@@ -1,0 +1,23 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-CRYP-NO-SHA1",
+    "name": "Components must not use SHA-1",
+    "description": "Flags any component that advertises SHA-1 among its cryptography algorithms.",
+    "severity": "FAIL",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["crypto", "security"],
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "leaf",
+    "subject": "component.cryptography.algorithms",
+    "operator": "CONTAINS_ANY",
+    "value": { "literal": ["SHA1", "SHA-1"] }
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version", "component.cryptography.algorithms"]
+  }
+}

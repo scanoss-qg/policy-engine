@@ -1,0 +1,28 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-EXPCTL-CONTROLLED-ALGOS",
+    "name": "Algorithms historically subject to export control",
+    "description": "Surfaces components advertising algorithms that commonly trigger dual-use / export-control review (large-key RSA, high-strength AES, modern ECC).",
+    "severity": "INFO",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["export-control", "crypto"],
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "leaf",
+    "subject": "component.cryptography.algorithms",
+    "operator": "CONTAINS_ANY",
+    "value": {
+      "literal": [
+        "AES-256", "RSA-4096", "RSA-3072",
+        "ECDSA-P521", "Ed448", "Curve25519", "X25519"
+      ]
+    }
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version", "component.cryptography.algorithms"]
+  }
+}

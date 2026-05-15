@@ -1,0 +1,29 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-LIC-WEAK-COPYLEFT",
+    "name": "Weak copyleft licenses require review",
+    "description": "Surfaces components under LGPL or MPL so the legal team can confirm distribution obligations.",
+    "severity": "WARN",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["license", "copyleft", "review"],
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "leaf",
+    "subject": "component.licenses",
+    "operator": "CONTAINS_ANY",
+    "value": {
+      "literal": [
+        "LGPL-2.1-only", "LGPL-2.1-or-later",
+        "LGPL-3.0-only", "LGPL-3.0-or-later",
+        "MPL-1.1", "MPL-2.0"
+      ]
+    }
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version", "component.licenses"]
+  }
+}

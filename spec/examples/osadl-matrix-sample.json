@@ -1,0 +1,64 @@
+{
+  "Apache-2.0": {
+    "Apache-2.0": "Same",
+    "MIT": "Yes",
+    "BSD-3-Clause": "Yes",
+    "BSD-2-Clause": "Yes",
+    "ISC": "Yes",
+    "GPL-2.0-only": "No",
+    "GPL-2.0-or-later": "Yes",
+    "GPL-3.0-only": "Yes",
+    "GPL-3.0-or-later": "Yes",
+    "LGPL-2.1-only": "Yes",
+    "LGPL-3.0-only": "Yes",
+    "MPL-2.0": "Yes",
+    "AGPL-3.0-only": "Yes"
+  },
+  "MIT": {
+    "Apache-2.0": "Yes",
+    "MIT": "Same",
+    "BSD-3-Clause": "Yes",
+    "GPL-2.0-only": "Yes",
+    "GPL-3.0-only": "Yes",
+    "LGPL-2.1-only": "Yes"
+  },
+  "GPL-2.0-only": {
+    "Apache-2.0": "No",
+    "MIT": "Yes",
+    "BSD-3-Clause": "Yes",
+    "GPL-2.0-only": "Same",
+    "GPL-3.0-only": "No",
+    "LGPL-2.1-only": "Yes"
+  },
+  "GPL-3.0-only": {
+    "Apache-2.0": "Yes",
+    "MIT": "Yes",
+    "BSD-3-Clause": "Yes",
+    "GPL-2.0-only": "No",
+    "GPL-3.0-only": "Same",
+    "LGPL-2.1-only": "Yes",
+    "LGPL-3.0-only": "Yes",
+    "AGPL-3.0-only": "Yes"
+  },
+  "BSD-3-Clause": {
+    "Apache-2.0": "Yes",
+    "MIT": "Yes",
+    "BSD-3-Clause": "Same",
+    "GPL-2.0-only": "Yes",
+    "GPL-3.0-only": "Yes"
+  },
+  "LGPL-2.1-only": {
+    "Apache-2.0": "Yes",
+    "MIT": "Yes",
+    "LGPL-2.1-only": "Same",
+    "GPL-2.0-only": "Yes",
+    "GPL-3.0-only": "Yes"
+  },
+  "AGPL-3.0-only": {
+    "Apache-2.0": "Yes",
+    "MIT": "Yes",
+    "GPL-3.0-only": "Yes",
+    "AGPL-3.0-only": "Same",
+    "GPL-2.0-only": "No"
+  }
+}

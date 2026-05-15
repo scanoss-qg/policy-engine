@@ -1,0 +1,25 @@
+{
+  "apiVersion": "policy.scanoss.io/v0",
+  "kind": "Policy",
+  "metadata": {
+    "id": "POL-LIC-COMMERCIAL-BAN",
+    "name": "Commercial / source-available licenses are forbidden",
+    "description": "Flags components under non-OSI source-available licenses (SSPL, BSL, Commons Clause, etc.).",
+    "severity": "FAIL",
+    "scope": { "level": "enterprise", "projectId": null },
+    "tags": ["license", "commercial"],
+    "version": 1
+  },
+  "match": null,
+  "expression": {
+    "type": "leaf",
+    "subject": "component.licenses",
+    "operator": "CONTAINS_ANY",
+    "value": {
+      "literal": ["SSPL-1.0", "BUSL-1.1", "Commons-Clause", "Elastic-2.0", "Commercial", "Proprietary"]
+    }
+  },
+  "evidence": {
+    "fields": ["component.name", "component.version", "component.licenses"]
+  }
+}
